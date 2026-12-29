@@ -3,7 +3,7 @@
 services:
   mongo:
     image: mongo:7
-    container_name: visualli-mongo
+    container_name: spatial-canvas-mongo
     restart: unless-stopped
     ports:
       - "27017:27017"
@@ -12,14 +12,14 @@ services:
 
   api:
     build: ./backend
-    container_name: visualli-api
+    container_name: spatial-canvas-api
     restart: unless-stopped
     ports:
       - "4000:4000"
     depends_on:
       - mongo
     environment:
-      MONGO_URI: mongodb://mongo:27017/visualli
+      MONGODB_URI: mongodb://mongo:27017/visualli
       PORT: 4000
     volumes:
       - ./backend:/app

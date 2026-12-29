@@ -10,6 +10,11 @@ with `$geoWithin: { $box }`, returning only intersecting objects, capped at
 data than was returned. `.lean()` skips document hydration on this
 read-only path.
 
+When the user zooms far out, the client calls `GET /api/objects/clusters`
+instead. It groups objects into grid cells with an aggregation pipeline and
+returns each cell's average position and count, so a wide view never needs
+thousands of raw points.
+
 `PATCH /api/objects/:id` validates the ObjectId format before querying
 (avoiding an unhandled CastError → 500) and clamps coordinates to the
 index's own range. The seed script uses one `insertMany` bulk write for
@@ -55,8 +60,7 @@ now derived from `onScaleEnd`, treating "moved less than 8px" as a tap.
 Rendering culls to the visible viewport via the quadtree, but drag updates
 still trigger a broader `setState` rather than the scoped repaint pan/zoom
 gets through `ViewportController` — extracting drag position into its own
-notifier would close that gap. At larger scale, I'd move low-zoom rendering
-to server-side clustering rather than raw points, and switch from
+notifier would close that gap. At larger scale, I'd also switch from
 full-replace-per-fetch to a merged cache keyed by viewport region.
 
 The backend is deployed on Render (Docker, same `Dockerfile` as local dev)

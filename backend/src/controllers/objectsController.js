@@ -91,8 +91,9 @@ async function updateObjectPosition(req, res) {
     console.error('Error updating object position:', err);
     res.status(500).json({ error: 'Failed to update object' });
   }
+}
 
-  async function getClusteredObjects(req, res) {
+async function getClusteredObjects(req, res) {
   const { minX, minY, maxX, maxY, gridSize } = req.query;
 
   const coords = { minX, minY, maxX, maxY, gridSize };
@@ -139,7 +140,6 @@ async function updateObjectPosition(req, res) {
     console.error('Error clustering objects:', err);
     res.status(500).json({ error: 'Failed to fetch clusters' });
   }
-}
 }
 
 module.exports = { getObjectsInViewport, updateObjectPosition, getClusteredObjects };

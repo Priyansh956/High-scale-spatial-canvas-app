@@ -9,7 +9,7 @@ void main() {
   });
 
   testWidgets('App builds and renders the canvas without crashing', (WidgetTester tester) async {
-    await tester.pumpWidget(const VisualliApp());
+    await tester.pumpWidget(const SpatialCanvasApp());
     await tester.pumpAndSettle();
     expect(find.byType(CustomPaint), findsWidgets);
   });
