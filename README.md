@@ -1,158 +1,119 @@
-# Visualli — High-Scale Spatial Canvas App
+# Spatial Canvas
 
-A full-stack spatial canvas app supporting 10,000 objects on a 20,000×20,000
-plane, with viewport-based data fetching, pan/zoom, tap-to-select, and
-optimistic drag-to-move backed by real persistence.
+[![Flutter](https://img.shields.io/badge/Flutter-Dart-02569B?logo=flutter)](https://flutter.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?logo=nodedotjs&logoColor=white)](https://expressjs.com)
+[![MongoDB](https://img.shields.io/badge/MongoDB-2d_index-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/docs/manual/core/indexes/index-types/geospatial/2d/)
 
-- **Backend:** Node.js, Express, MongoDB (Atlas) with a `2d` spatial index
-- **Frontend:** Flutter, `CustomPainter`-based canvas rendering
-- **Infra:** Docker Compose (local dev), Render (backend hosting), GitHub Actions CI
+Spatial Canvas is a large, zoomable canvas for exploring and rearranging thousands of objects. Think of a map or an online whiteboard: you pan around, zoom in, select shapes and drag them, and every move is saved.
 
-**Live backend:** https://high-scale-spatial-canvas-app.onrender.com/api/health
-*(free-tier instance — first request after inactivity may take up to a minute to wake up)*
+The canvas holds 10,000 shapes on a 20,000 × 20,000 plane. Loading and drawing all of them at once would be slow, so the app only fetches and draws what's on screen.
 
-## Features
+## What you can do
 
-- Pan and pinch-zoom across a 20,000×20,000 world-space plane
-- Backend returns only the objects inside the current viewport (+ buffer),
-  never the full 10k-object dataset in one response
-- Debounced (250ms) viewport refetching as the user navigates, with
-  stale-response protection via a fetch-generation counter
-- Client-side quadtree for hit-testing and viewport-culled rendering
-- Shape-aware tap-to-select with a visual highlight ring
-- Optimistic drag-to-move: position updates instantly on-screen, persists
-  via `PATCH` on release, and rolls back automatically if the request fails
+- **Explore:** pan and pinch to zoom across the whole canvas
+- **See the big picture:** zoom far out and nearby objects merge into clusters with a count
+- **Select:** tap a shape, or turn on multi-select to pick several
+- **Move:** drag one shape or a whole selection, and see it move instantly
+- **Recover from errors:** if a move can't be saved, the shape returns to where it was
 
-## Project structure
+An on-screen FPS counter shows how smoothly the canvas is drawing.
 
+## How it works
+
+```mermaid
+flowchart LR
+  A[Pan or zoom] --> B[Wait 250 ms]
+  B --> C{Zoomed far out?}
+  C -->|No| D[Fetch objects in view]
+  C -->|Yes| E[Fetch clusters]
+  D --> F[(MongoDB 2d index)]
+  E --> F
+  D --> G[Client quadtree]
+  G --> H[Draw and hit-test]
+  E --> H
 ```
-visuallai/
-├── .github/workflows/       # CI: flutter.yaml, node.yaml
-├── backend/
-│   ├── src/
-│   │   ├── config/db.js             # Mongo connection
-│   │   ├── models/SpatialObject.js  # schema + 2d index
-│   │   ├── controllers/objectsController.js
-│   │   ├── routes/objects.js
-│   │   └── scripts/seed.js          # generates 10,000 objects
-│   ├── index.js
-│   ├── Dockerfile
-│   └── package.json
-├── frontend/spatial_canvas_app/
-│   └── lib/
-│       ├── main.dart
-│       ├── models/spatial_object.dart
-│       ├── services/api_service.dart
-│       ├── canvas/
-│       │   ├── canvas_painter.dart
-│       │   ├── quad_tree.dart
-│       │   └── viewport_controller.dart
-│       └── screens/canvas_screen.dart
-├── docker-compose.yml
-├── README.md
-└── ARCHITECTURE.md
-```
-## Architecture
 
-See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the design write-up covering
-backend filtering strategy, frontend rendering/network strategy, and
-trade-offs encountered during the build.
+- **Fetch only what's visible.** The app sends the visible area, plus a 30% margin, and a MongoDB `2d` index finds the objects inside it.
+- **Don't flood the server.** Requests wait until you stop moving for 250 ms, and late responses from an earlier view are ignored.
+- **Draw on one surface.** Everything is painted by a single Flutter `CustomPainter`, not one widget per object.
+- **Search quickly on the device.** A quadtree finds the objects to draw and the shape under your finger without checking every one.
+- **Update first, save after.** Shapes move on screen straight away. The new position is saved when you let go, and undone if saving fails.
 
-## Prerequisites
+[ARCHITECTURE.md](ARCHITECTURE.md) covers the design decisions and trade-offs in more depth.
 
-- [Docker](https://www.docker.com/) + Docker Compose (for local backend)
-- [Flutter SDK](https://flutter.dev/)
-- Node.js 20+ (only needed to run the backend outside Docker)
-- A MongoDB Atlas cluster (or local MongoDB) if you want to seed your own data
+## Tech stack
 
-## Running the backend locally
+| Part | Technology |
+|---|---|
+| App | Flutter, Dart, `CustomPainter` |
+| API | Node.js, Express |
+| Database | MongoDB with Mongoose |
+| Tooling | Docker Compose, GitHub Actions, Render |
+
+## API
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/health` | Check that the server is running |
+| GET | `/api/objects` | Objects inside an area: `minX`, `minY`, `maxX`, `maxY` |
+| GET | `/api/objects/clusters` | Clusters inside an area: the same values, plus `gridSize` |
+| PATCH | `/api/objects/:id` | Move an object: `{ "x": 120, "y": -40 }` |
+
+Coordinates run from -10,000 to 10,000 on both axes.
+
+## Run it locally
+
+You need [Docker](https://www.docker.com/) and the [Flutter SDK](https://flutter.dev/) (Dart 3.10.7 or later).
+
+**1. Start the API and database**
 
 ```bash
-docker compose up --build
+git clone https://github.com/Priyansh956/High-scale-spatial-canvas-app.git
+cd High-scale-spatial-canvas-app
+docker compose up --build -d
+docker compose exec api npm run seed
 ```
 
-This starts:
-- **MongoDB** on `localhost:27017`
-- **API server** on `http://localhost:4000`
+The last command replaces any existing objects with 10,000 random ones. Check that it worked:
 
-Seed the database (10,000 objects):
 ```bash
-docker exec -it visualli-api npm run seed
-```
-
-Verify:
-```bash
-curl http://localhost:4000/api/health
 curl "http://localhost:4000/api/objects?minX=-1000&minY=-1000&maxX=1000&maxY=1000"
 ```
 
-To stop:
-```bash
-docker compose down       # keeps data
-docker compose down -v    # also wipes the Mongo volume
-```
-
-### Running the backend without Docker
-
-```bash
-cd backend
-cp .env.example .env   # then set MONGO_URI to your local or Atlas connection string
-npm install
-npm run dev
-npm run seed            # one-time, populates 10,000 objects
-```
-
-## Running the frontend (Flutter)
+**2. Run the app**
 
 ```bash
 cd frontend/spatial_canvas_app
 cp .env.example .env
-```
-
-Edit `.env` and set `API_BASE_URL` to wherever your backend is running:
-- Local backend, Android emulator: `http://10.0.2.2:4000`
-- Local backend, physical device: `http://<your-LAN-IP>:4000` (device and computer must be on the same network)
-- Deployed backend: `https://high-scale-spatial-canvas-app.onrender.com`
-
-Then:
-```bash
 flutter pub get
-flutter run -d android   # or -d windows / -d chrome / -d ios
+flutter run
 ```
 
-> **Note:** `.env` is gitignored — each environment (local Docker, physical
-> device, deployed backend) needs its own value. `.env.example` documents the
-> expected variable.
+Set `API_BASE_URL` in `.env` to match where the app runs:
 
-## Testing
+| Running on | `API_BASE_URL` |
+|---|---|
+| Desktop, web or iOS simulator | `http://localhost:4000` |
+| Android emulator | `http://10.0.2.2:4000` |
+| Physical phone on the same Wi-Fi | `http://<your computer's IP>:4000` |
 
-```bash
-# Backend
-cd backend && npm test   # (if/when backend tests are added)
+## Project structure
 
-# Frontend
-cd frontend/spatial_canvas_app
-flutter analyze
-flutter test
+```text
+backend/
+  index.js               Server entry point
+  src/controllers/       Viewport, cluster and move logic
+  src/models/            Object schema and 2d index
+  src/scripts/seed.js    Creates 10,000 objects
+frontend/spatial_canvas_app/lib/
+  canvas/                Painter, quadtree and viewport maths
+  screens/               Canvas screen and gestures
+  services/              API client
+  widgets/               FPS counter, loading and error states
 ```
 
-CI runs both `node.yaml` and `flutter.yaml` workflows on pull requests to `main`.
+## Limitations
 
-## Deployment
-
-- **Backend:** Deployed on [Render](https://render.com) as a Docker web
-  service, using the same `Dockerfile` as local development. Database is
-  hosted on MongoDB Atlas.
-- **Frontend:** Not deployed as a hosted app — run locally via `flutter run`,
-  or build a release APK:
-  ```bash
-  flutter build apk --release
-  ```
-
-## Known limitations
-
-- Render's free tier spins down after ~15 minutes of inactivity; the first
-  request afterward can take up to a minute.
-- Hover (as opposed to tap-to-select) is not implemented, since this is a
-  touch-first app without a pointer device on mobile — see `ARCHITECTURE.md`
-  for the reasoning.
+- One response returns at most 2,000 objects, so a wide view can miss some until you zoom in or it switches to clusters.
+- Each dragged shape is saved with its own request, so moving a large selection sends many at once.
+- There are no user accounts or live updates between devices.
