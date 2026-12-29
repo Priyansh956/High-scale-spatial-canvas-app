@@ -69,7 +69,16 @@ class _CanvasScreenState extends State<CanvasScreen> {
   }
 
   Future<void> _checkBackendThenFetch(Size canvasSize) async {
-    final isHealthy = await ApiService.checkHealth();
+    setState(() {
+      _status = 'Checking backend connection...';
+      _hasError = false; // show the loading view again after Retry
+    });
+    final isHealthy = await ApiService.checkHealth(
+      onWakingUp: () {
+        if (mounted) setState(() => _status = 'Waking up the server...');
+      },
+    );
+    if (!mounted) return;
     if (!isHealthy) {
       setState(() {
         _status = 'Could not reach backend';

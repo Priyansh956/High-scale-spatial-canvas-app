@@ -9,16 +9,31 @@ class ApiService {
   static String get baseUrl =>
       dotenv.env['API_BASE_URL'] ?? 'http://localhost:4000';
 
-  static Future<bool> checkHealth() async {
+  // Render's free tier answers 502-504 straight away while the server wakes up.
+  static const _wakingUpCodes = {502, 503, 504};
+
+  /// Returns true once the server is healthy. Keeps trying while it wakes up,
+  /// but fails at once on any other problem, such as no internet.
+  static Future<bool> checkHealth({
+    int maxAttempts = 30,
+    Duration retryDelay = const Duration(seconds: 3),
+    VoidCallback? onWakingUp,
+  }) async {
     try {
-      final response = await http
-          .get(Uri.parse('$baseUrl/api/health'))
-          .timeout(const Duration(seconds: 60)); // give Render time to wake up
-      return response.statusCode == 200;
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        final response = await http
+            .get(Uri.parse('$baseUrl/api/health'))
+            .timeout(const Duration(seconds: 60));
+        if (response.statusCode == 200) return true;
+        if (!_wakingUpCodes.contains(response.statusCode)) return false;
+
+        onWakingUp?.call();
+        if (attempt < maxAttempts) await Future.delayed(retryDelay);
+      }
     } catch (e) {
       debugPrint('Health check failed: $e');
-      return false;
     }
+    return false;
   }
 
   static Future<List<SpatialObject>> fetchObjectsInViewport({

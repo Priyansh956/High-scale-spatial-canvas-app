@@ -1,0 +1,31 @@
+name: Keep database active
+
+# Atlas pauses a free database that nobody uses for a while, which stops the
+# server from starting. This reads a little canvas data once a day.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Read canvas data
+        run: |
+          url="https://high-scale-spatial-canvas-app.onrender.com/api/objects/clusters?minX=-10000&minY=-10000&maxX=10000&maxY=10000&gridSize=10000"
+          # The server answers 503 while it wakes up, so keep trying.
+          for attempt in $(seq 1 20); do
+            if curl -fsS --max-time 90 "$url" -o clusters.json &&
+              jq -e '[.clusters[].count] | add > 0' clusters.json; then
+              echo "The database answered on attempt $attempt."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The database did not answer. Check Render and Atlas."
+          exit 1
