@@ -18,6 +18,8 @@ The canvas holds 10,000 shapes on a 20,000 × 20,000 plane. Loading and drawing 
 
 An on-screen FPS counter shows how smoothly the canvas is drawing.
 
+**Try it on Android:** [download the latest APK](https://github.com/Priyansh956/High-scale-spatial-canvas-app/releases/latest). The first load can take about a minute while the server wakes up.
+
 ## How it works
 
 ```mermaid
